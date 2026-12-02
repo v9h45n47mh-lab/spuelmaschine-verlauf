@@ -48,7 +48,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig(
         '/spuelmaschine-verlauf',
         str(Path(__file__).parent / 'frontend'), False)])
-    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.1')
+    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.2')
     async def service(call):
         manager = hass.data.get(DOMAIN)
         if manager is None:
@@ -87,7 +87,7 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    await register(hass,DOMAIN,('view','confirm_own','confirm_any','manage','statistics'),lambda u:{'view':True,'confirm_own':(u.name or '').strip().split(' ')[0] in PEOPLE,'confirm_any':(u.name or '').strip() in {'Vera','Manuel'},'manage':u.is_admin or (u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'},'statistics':(u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'}}, entry=entry)
+    await register(hass,DOMAIN,('view','confirm_own','confirm_any','manage','statistics'),lambda u:{'view':True,'confirm_own':(u.name or '').strip().split(' ')[0] in PEOPLE,'confirm_any':(u.name or '').strip() in {'Vera','Manuel'},'manage':u.is_admin,'statistics':(u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'}}, entry=entry)
     manager = Manager(hass, entry)
     await hass.async_add_executor_job(manager.repo.initialize)
     await manager.refresh()

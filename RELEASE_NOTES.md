@@ -1,4 +1,4 @@
-# Spülmaschine Verlauf 0.5.1
+# Spülmaschine Verlauf 0.5.2
 
 Vera und Manuel können unter Einstellungen → Ausräumdienst zwischen Maximilian und Paul wählen und speichern. Die Änderung gilt für den Dienst-Helfer und einen bereits offenen Spülgang. Abgeschlossene Einträge, Statistik und NFC-Gerätezuordnungen bleiben erhalten. Nur das eingeteilte Kind kann seinen offenen Dienst bestätigen.
 

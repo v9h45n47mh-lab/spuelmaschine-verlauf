@@ -6,14 +6,14 @@ function observeFamilyAccess(host, application, changed) {
   if(host._familyAccessWatching||Date.now()<(host._familyAccessRetry||0))return;
   host._familyAccessWatching=true;
   const epoch=host._familyAccessEpoch;
-  const accept=result=>{if(epoch!==host._familyAccessEpoch)return;host._familyAccess=result.permissions||{};changed?.();};
+  const accept=result=>{if(epoch!==host._familyAccessEpoch)return;host._familyAccess=result.permissions||{};host._familyAccessCentral=result.central;changed?.();};
   const request=hass.connection?.subscribeMessage?hass.connection.subscribeMessage(accept,{type:'family_access/subscribe',application}):hass.callWS({type:'family_access/application_permissions',application}).then(accept);
   Promise.resolve(request).then(unsub=>{if(typeof unsub==='function'){if(epoch===host._familyAccessEpoch)host._familyAccessUnsub=unsub;else unsub();}}).catch(()=>{if(epoch===host._familyAccessEpoch){host._familyAccess={};host._familyAccessWatching=false;host._familyAccessRetry=Date.now()+10000;changed?.();}});
 }
 function releaseFamilyAccess(host){host._familyAccessUnsub?.();host._familyAccessUnsub=null;host._familyAccessWatching=false;host._familyAccessEpoch=(host._familyAccessEpoch||0)+1;}
 
-/* Spülmaschine Verlauf 0.5.1 — local dashboard card. */
-const SV_VERSION = '0.5.1';
+/* Spülmaschine Verlauf 0.5.2 — local dashboard card. */
+const SV_VERSION = '0.5.2';
 const svEscape=escapeHtml;
 const svDate = (value, hass, date = true) => {
   if (!value) return '—';
@@ -70,7 +70,7 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
   }
   _canManageDuty() {
     const user=this._hass?.user;
-    return ['vera','manuel'].includes((user?.name||'').trim().split(' ')[0].toLowerCase()) && Boolean(user?.is_admin || this._familyAccess?.manage);
+    return ['vera','manuel'].includes((user?.name||'').trim().split(' ')[0].toLowerCase()) && Boolean(user?.is_admin || this._familyAccess?.manage || this._familyAccessCentral===false);
   }
   _dutySettings(value) {
     if(!this._canManageDuty())return '';
@@ -100,7 +100,7 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
       Object.keys(total.people).forEach(person=>{total.people[person] += Number(month.people?.[person]) || 0;});
     });
     const content=unavailable?notice('Statistik nicht verfügbar.'):!Array.isArray(stats)?notice('Statistik noch nicht verfügbar. Integration aktualisieren und Home Assistant neu starten.'):`<p class="hint">Gesamter gespeicherter Zeitraum</p>${statisticsTable({label:'Gesamtstatistik',columns:[{label:'Benutzer'},{label:'Anzahl',align:'right'}],rows:Object.keys(total.people).map(person=>[person,total.people[person]]),totals:['Gesamt',total.count]})}${total.assumed?notice('Davon '+total.assumed+' automatisch Vera / Manuel zugeordnet, ohne Scan.'):''}${notice('Alle gespeicherten Ausräumvorgänge, auch ältere als die letzten 30 Spülgänge. Offene Spülgänge zählen nicht.')}`;
-    return `<div class="statistics">${section({id:'statistics',title:'Statistik',content})}${versionInfo({frontend:SV_VERSION,ui:UI_VERSION})}</div>`;
+    return `<div class="statistics">${this._hass.user?.is_admin||this._familyAccess?.statistics?section({id:'statistics',title:'Statistik',content}):''}${versionInfo({frontend:SV_VERSION,ui:UI_VERSION})}</div>`;
   }
   _render() {
     if (!this._config || !this._hass) return;

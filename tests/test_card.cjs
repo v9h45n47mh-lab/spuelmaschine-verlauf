@@ -37,7 +37,7 @@ assert.ok(card.shadowRoot.querySelector('.history'));
 assert.equal(card.shadowRoot.querySelector('[data-fold="2026-11"] .settings-fold').getAttribute('aria-expanded'),'true');
 assert.equal(card.shadowRoot.querySelector('.version-info'),null);
 card.shadowRoot.querySelector('.settings-button').click();
-assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.1 · UI 1.2.1');
+assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.2 · UI 1.2.1');
 h.user={id:'paul-account',name:'Paul',is_admin:false};card._familyAccess={view:true,statistics:['Vera','Manuel','Manuel Wagner','Different display name'].includes(h.user.name)};card.hass=h;
 assert.equal(card.shadowRoot.querySelector('.settings-button'),null);
 assert.equal(card.shadowRoot.querySelector('.statistics'),null);
@@ -59,7 +59,7 @@ const editor=new C(),calls=[];editor.setConfig({});
 const parent={...h,user:{id:'vera',name:'Vera'},states:{'input_select.spuelmaschine_dienst':{state:'Paul'}} ,callService:async(...args)=>{calls.push(args)}};
 editor._familyAccess={view:true,manage:true};editor.hass=parent;
 editor.shadowRoot.querySelector('.settings-button').click();
-const select=editor.shadowRoot.querySelector('#sv-duty');assert.ok(select);
+const select=editor.shadowRoot.querySelector('#sv-duty');assert.ok(select);assert.equal(editor.shadowRoot.querySelector('.statistics .settings-fold'),null,'Manage alone does not grant statistics');
 assert.deepEqual([...select.options].map(o=>o.value),['Maximilian','Paul']);
 // linkedom select.value is read-only; selecting the native option represents the choice.
 select.querySelector('[value="Paul"]').removeAttribute('selected');select.querySelector('[value="Maximilian"]').setAttribute('selected','');
