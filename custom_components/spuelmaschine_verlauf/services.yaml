@@ -67,5 +67,23 @@
         }
       }
     }
+  },
+  "set_duty": {
+    "name": "Ausräumdienst ändern",
+    "description": "Nur Vera/Manuel mit Verwaltungsrecht. Ändert Helfer und offenen Spülgang; abgeschlossener Verlauf bleibt erhalten.",
+    "fields": {
+      "person": {
+        "name": "Eingeteilt",
+        "required": true,
+        "selector": {
+          "select": {
+            "options": [
+              "Maximilian",
+              "Paul"
+            ]
+          }
+        }
+      }
+    }
   }
 }

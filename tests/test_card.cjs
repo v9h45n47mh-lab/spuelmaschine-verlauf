@@ -37,7 +37,7 @@ assert.ok(card.shadowRoot.querySelector('.history'));
 assert.equal(card.shadowRoot.querySelector('[data-fold="2026-11"] .settings-fold').getAttribute('aria-expanded'),'true');
 assert.equal(card.shadowRoot.querySelector('.version-info'),null);
 card.shadowRoot.querySelector('.settings-button').click();
-assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.0 · UI 1.2.1');
+assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.1 · UI 1.2.1');
 h.user={id:'paul-account',name:'Paul',is_admin:false};card._familyAccess={view:true,statistics:['Vera','Manuel','Manuel Wagner','Different display name'].includes(h.user.name)};card.hass=h;
 assert.equal(card.shadowRoot.querySelector('.settings-button'),null);
 assert.equal(card.shadowRoot.querySelector('.statistics'),null);
@@ -54,3 +54,19 @@ h.user={id:'max-account',name:'Maximilian'};card._familyAccess={view:true,statis
 assert.equal(card.shadowRoot.querySelector('.settings-button'),null);
 delete h.states['sensor.spulmaschine_verlauf'];card._familyAccess={view:true,statistics:['Vera','Manuel','Manuel Wagner','Different display name'].includes(h.user.name)};card.hass=h;assert.ok(card.shadowRoot.querySelector('.error'));
 console.log('DOM checks passed: monthly groups, statistics settings, disclosure persistence, minimal history, unified parents, missing times, timezone, disclosure, unavailable sensor and escaping.');
+(async()=>{
+const editor=new C(),calls=[];editor.setConfig({});
+const parent={...h,user:{id:'vera',name:'Vera'},states:{'input_select.spuelmaschine_dienst':{state:'Paul'}} ,callService:async(...args)=>{calls.push(args)}};
+editor._familyAccess={view:true,manage:true};editor.hass=parent;
+editor.shadowRoot.querySelector('.settings-button').click();
+const select=editor.shadowRoot.querySelector('#sv-duty');assert.ok(select);
+assert.deepEqual([...select.options].map(o=>o.value),['Maximilian','Paul']);
+// linkedom select.value is read-only; selecting the native option represents the choice.
+select.querySelector('[value="Paul"]').removeAttribute('selected');select.querySelector('[value="Maximilian"]').setAttribute('selected','');
+await editor._saveDuty();assert.deepEqual(JSON.parse(JSON.stringify(calls)),[['spuelmaschine_verlauf','set_duty',{person:'Maximilian'}]]);
+editor._familyAccess={view:true,manage:false,statistics:true};editor._signature='';editor._render();assert.equal(editor.shadowRoot.querySelector('#sv-duty'),null);
+parent.user={id:'paul',name:'Paul',is_admin:true};editor.hass=parent;assert.equal(editor.shadowRoot.querySelector('#sv-duty'),null);await editor._saveDuty();assert.equal(calls.length,1);
+parent.user={id:'manuel',name:'Manuel Wagner'};editor._familyAccess={view:true,manage:true};editor.hass=parent;
+parent.callService=async()=>{throw Error('Keine Freigabe')};await editor._saveDuty();assert.match(editor.shadowRoot.querySelector("ha-card").textContent,/Keine Freigabe/);
+console.log('Duty UI checks passed: parent selector, save, role revocation, child denial and errors.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

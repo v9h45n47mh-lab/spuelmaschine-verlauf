@@ -1,11 +1,7 @@
-# Spülmaschine Verlauf 0.5.0
+# Spülmaschine Verlauf 0.5.1
 
-Rollenrechte: Verlauf und Statistik ansehen, eigenen Ausräumdienst bestätigen, unabhängig vom Dienst bestätigen und Spülgänge manuell erfassen. Der NFC-Blueprint verwendet dieselben Backendprüfungen. Eine angemeldete Person kann keine fremde Identität vortäuschen. Bestehende Gerätezuordnungen bleiben erhalten. Für bestehende Automationen den aktualisierten Blueprint erneut importieren.
+Vera und Manuel können unter Einstellungen → Ausräumdienst zwischen Maximilian und Paul wählen und speichern. Die Änderung gilt für den Dienst-Helfer und einen bereits offenen Spülgang. Abgeschlossene Einträge, Statistik und NFC-Gerätezuordnungen bleiben erhalten. Nur das eingeteilte Kind kann seinen offenen Dienst bestätigen.
 
-Berechtigungen werden jetzt in **Family Access → Anwendung → Rolle** verwaltet. Benutzer können mehrere Rollen erhalten; ihre Freigaben ergänzen sich. Vorhandene Anwendungsrechte werden einmalig in Rollen mit dem Zusatz „übernommen“ importiert und den bisherigen Benutzern zugeordnet. Dashboardfreigaben und die Aktivierung der Dashboardnavigation werden dadurch nicht verändert.
+Die neue Aktion spuelmaschine_verlauf.set_duty prüft den angemeldeten Benutzer im Backend. Nur Vera/Manuel mit Verwaltungsrecht sind zugelassen; Kinder und andere Konten sind auch bei direktem Aufruf ausgeschlossen. Gemeinsame UI-Kit-Auswahl und Primärbutton, keine lokalen CSS-Regeln.
 
-Zum Entziehen eines Rechts alle zugewiesenen Rollen einschließlich übernommener Rollen prüfen. Neue Benutzer erhalten nach der Übernahme keine automatischen Anwendungsrechte. Echte HA-Administratoren behalten Vollzugriff zur Wiederherstellung. Geräte-, Eigentümer- und externe Kontoberechtigungen gelten zusätzlich; eine Rolle erzeugt keine HA-Administratorrechte.
-
-**Aktualisierung:** zuerst Family Access Manager 1.1.0 oder neuer, danach die beteiligten Anwendungen aktualisieren und Home Assistant neu starten. Solange Family Access nicht eingerichtet ist, bleibt die bisherige Rechtevergabe erhalten. Ist Family Access eingerichtet, aber nicht verfügbar oder zu alt, werden Anwendungsaktionen für normale Benutzer abgelehnt. Lokale Benutzer-/Personen-, Geräte- und Musikkontozuordnungen bleiben für Identität und Eigentum erhalten; Rechte werden zentral vergeben.
-
-Bisherige ausschließlich in Karten-YAML gesetzte `settings_users`-Statistikfreigaben werden durch die zentrale Rolle ersetzt und müssen bei abweichenden Konten einmalig übertragen werden. Die Standardeinstellung Vera/Manuel wird übernommen.
+Installation: In HACS aktualisieren, Home Assistant neu starten und App/Dashboard neu laden. Bei zentraler Rechteverwaltung in Family Access muss Vera/Manuel das bestehende Spülmaschinenrecht manage (Spülgänge manuell erfassen/Verwaltung) zugewiesen sein. Das Statistikrecht allein erlaubt keinen Dienstwechsel. Namen wie Manuel Wagner werden anhand des ersten Namensteils erkannt. Ohne Family Access ist die Funktion für Vera/Manuel freigegeben.

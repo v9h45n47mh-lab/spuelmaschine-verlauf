@@ -78,6 +78,14 @@ class Repository:
             db.execute("BEGIN IMMEDIATE")
             return self._insert(db, assigned_to, cycle_key)
 
+    def reassign_open(self, person):
+        """Change only pending assignment; completed history remains immutable."""
+        if person not in CHILDREN:
+            raise ValueError('Unbekanntes Kind.')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("UPDATE cycles SET assigned_to=? WHERE status='offen'", (person,))
+
     def record_emptied(self, cycle_id, person, override_duty=False):
         if person not in PEOPLE:
             raise ValueError('Unbekannte Person.')

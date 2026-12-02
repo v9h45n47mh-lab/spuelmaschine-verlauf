@@ -1,4 +1,4 @@
-"""Persistent dishwasher history, deliberately without notifications or duty changes."""
+"""Persistent dishwasher history, with parent-controlled duty assignment."""
 import asyncio
 import logging
 from pathlib import Path
@@ -37,15 +37,26 @@ async def authorize_empty(hass, context_user_id, actor_user_id, person):
     return override
 
 
+async def authorize_duty(hass, user_id):
+    user = await hass.auth.async_get_user(user_id) if user_id else None
+    parent = user and (user.name or '').strip().split(' ')[0].casefold() in {'vera', 'manuel'}
+    if not parent or not allows(hass, user, DOMAIN, 'manage', True, audit=True):
+        raise ServiceValidationError('Nur Vera und Manuel mit Verwaltungsberechtigung dürfen den Dienst ändern.')
+
+
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig(
         '/spuelmaschine-verlauf',
         str(Path(__file__).parent / 'frontend'), False)])
-    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.0')
+    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.1')
     async def service(call):
         manager = hass.data.get(DOMAIN)
         if manager is None:
             raise ServiceValidationError("Die Integration Spülmaschine Verlauf ist nicht geladen.")
+        if call.service == 'set_duty':
+            await authorize_duty(hass, call.context.user_id)
+            await manager.set_duty(call.data['person'], call.context)
+            return
         uid=call.context.user_id or call.data.get('actor_user_id')
         user=await hass.auth.async_get_user(uid) if uid else None
         if uid and (not user or not user.is_active or user.system_generated):raise ServiceValidationError('Keine gültige Anmeldung.')
@@ -59,6 +70,8 @@ async def async_setup(hass, config):
         override=await authorize_empty(hass, call.context.user_id, call.data.get('actor_user_id'), person)
         return await manager.empty(call.data['cycle_id'], person, override)
 
+    hass.services.async_register(DOMAIN, 'set_duty', service,
+        schema=vol.Schema({vol.Required('person'): vol.In(sorted(CHILDREN))}))
     hass.services.async_register(DOMAIN, 'record_finished', service,
         schema=vol.Schema({vol.Required('cycle_key'): vol.All(cv.string, vol.Length(min=1, max=200))}),
         supports_response=SupportsResponse.OPTIONAL)
@@ -74,7 +87,7 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    await register(hass,DOMAIN,('view','confirm_own','confirm_any','manage','statistics'),lambda u:{'view':True,'confirm_own':(u.name or '').strip().split(' ')[0] in PEOPLE,'confirm_any':(u.name or '').strip() in {'Vera','Manuel'},'manage':u.is_admin,'statistics':(u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'}}, entry=entry)
+    await register(hass,DOMAIN,('view','confirm_own','confirm_any','manage','statistics'),lambda u:{'view':True,'confirm_own':(u.name or '').strip().split(' ')[0] in PEOPLE,'confirm_any':(u.name or '').strip() in {'Vera','Manuel'},'manage':u.is_admin or (u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'},'statistics':(u.name or '').strip().split(' ')[0].casefold() in {'vera','manuel'}}, entry=entry)
     manager = Manager(hass, entry)
     await hass.async_add_executor_job(manager.repo.initialize)
     await manager.refresh()
@@ -165,6 +178,26 @@ class Manager:
             if changed:
                 self.hass.bus.async_fire(f'{DOMAIN}_emptied', record)
             return {'entry': record, 'changed': changed}
+
+    async def set_duty(self, person, context):
+        if person not in CHILDREN:
+            raise ServiceValidationError('Bitte Maximilian oder Paul auswählen.')
+        async with self.lock:
+            entity_id = self.entry.data['duty']
+            previous = self.duty()
+            state = self.hass.states.get(entity_id)
+            if not state or person not in state.attributes.get('options', []):
+                raise ServiceValidationError('Der Dienst-Helfer ist nicht verfügbar oder enthält das Kind nicht.')
+            await self.hass.services.async_call('input_select', 'select_option',
+                {'entity_id': entity_id, 'option': person}, blocking=True, context=context)
+            try:
+                await self.hass.async_add_executor_job(self.repo.reassign_open, person)
+            except Exception as err:
+                if previous in state.attributes.get('options', []):
+                    await self.hass.services.async_call('input_select', 'select_option',
+                        {'entity_id': entity_id, 'option': previous}, blocking=True, context=context)
+                raise ServiceValidationError('Die offene Zuordnung konnte nicht gespeichert werden.') from err
+            await self.refresh()
 
     async def report(self, limit, offset):
         async with self.lock:

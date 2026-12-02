@@ -1,4 +1,4 @@
-import {UI_CSS, UI_VERSION, navigation, section, row, notice, versionInfo, escapeHtml, bindUI, statisticsTable, counter} from './family-ui/1.2.1/family-ui.js';
+import {UI_CSS, UI_VERSION, navigation, section, row, notice, versionInfo, escapeHtml, bindUI, statisticsTable, counter, selectField, button} from './family-ui/1.2.1/family-ui.js';
 function observeFamilyAccess(host, application, changed) {
   const hass=host._hass,uid=hass?.user?.id;
   if(!uid||typeof hass.callWS!=='function')return;
@@ -12,8 +12,8 @@ function observeFamilyAccess(host, application, changed) {
 }
 function releaseFamilyAccess(host){host._familyAccessUnsub?.();host._familyAccessUnsub=null;host._familyAccessWatching=false;host._familyAccessEpoch=(host._familyAccessEpoch||0)+1;}
 
-/* Spülmaschine Verlauf 0.5.0 — local, read-only dashboard card. */
-const SV_VERSION = '0.5.0';
+/* Spülmaschine Verlauf 0.5.1 — local dashboard card. */
+const SV_VERSION = '0.5.1';
 const svEscape=escapeHtml;
 const svDate = (value, hass, date = true) => {
   if (!value) return '—';
@@ -43,8 +43,8 @@ const svMonthTitle = key => /^\d{4}-\d{2}$/.test(key)
 // All visual styling comes from the pinned UI Kit.
 
 class SpuelmaschineVerlaufCard extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:'open'});this._signature='';this._settings=false;this._folds=new Map();this._bindUI();}
-  _bindUI(){this._unbindUI ||= bindUI(this.shadowRoot,({action,data})=>{if(action==='navigate'&&(data.page!=='settings'||this._canSettings())){this._rememberFolds();this._settings=data.page==='settings';this._signature='';this._render();}});}
+  constructor(){super();this.attachShadow({mode:'open'});this._signature='';this._settings=false;this._folds=new Map();this._savingDuty=false;this._dutyError='';this._bindUI();}
+  _bindUI(){this._unbindUI ||= bindUI(this.shadowRoot,({action,data})=>{if(action==='navigate'&&(data.page!=='settings'||this._canSettings())){this._rememberFolds();this._settings=data.page==='settings';this._signature='';this._render();}else if(action==='save-duty')this._saveDuty();});}
   connectedCallback(){this._bindUI();}
   disconnectedCallback(){releaseFamilyAccess(this);this._unbindUI?.();this._unbindUI=null;}
   setConfig(config) {
@@ -66,7 +66,24 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
   _canSettings() {
     const user = this._hass?.user;
     if (!user) return false;
-    return Boolean(user.is_admin || this._familyAccess?.statistics);
+    return Boolean(user.is_admin || this._familyAccess?.statistics || this._canManageDuty());
+  }
+  _canManageDuty() {
+    const user=this._hass?.user;
+    return ['vera','manuel'].includes((user?.name||'').trim().split(' ')[0].toLowerCase()) && Boolean(user?.is_admin || this._familyAccess?.manage);
+  }
+  _dutySettings(value) {
+    if(!this._canManageDuty())return '';
+    return section({id:'duty',title:'Ausräumdienst',content:selectField({id:'sv-duty',label:'Eingeteilt',value,options:['Maximilian','Paul'].map(value=>({value,label:value})),disabled:this._savingDuty,hint:'Gilt auch für einen bereits offenen Spülgang. Abgeschlossene Einträge bleiben unverändert.'})+button({label:'Speichern',action:'save-duty',variant:'primary',disabled:this._savingDuty})+(this._dutyError?notice(this._dutyError,{error:true}):'')});
+  }
+  async _saveDuty() {
+    if(!this._canManageDuty()||this._savingDuty)return;
+    const person=this.shadowRoot.querySelector('#sv-duty')?.value;
+    if(!['Maximilian','Paul'].includes(person))return;
+    this._savingDuty=true;this._dutyError='';this._signature='';this._render();
+    try{await this._hass.callService('spuelmaschine_verlauf','set_duty',{person});}
+    catch(e){this._dutyError=e.message||'Dienst konnte nicht geändert werden.';}
+    finally{this._savingDuty=false;this._signature='';this._render();}
   }
   _rememberFolds(){this.shadowRoot.querySelectorAll('[data-fold]').forEach(el=>{const fold=el.querySelector('.settings-fold');if(fold)this._folds.set(el.dataset.fold,fold.getAttribute('aria-expanded')==='true');});}
   _history(visible,unavailable){
@@ -97,14 +114,14 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
     const rows = Array.isArray(attributes.eintraege) ? attributes.eintraege : [];
     const openId = attributes.offener_spuelgang;
     const current = rows.find(row => row.id === openId);
-    const signature = JSON.stringify([this._config,unavailable,history?.state,rows,attributes.statistik,this._settings,this._canSettings(),this._hass.user?.id,openId,dutyValue,this._hass.locale,this._hass.config?.time_zone]);
+    const signature = JSON.stringify([this._config,unavailable,history?.state,rows,attributes.statistik,this._settings,this._canSettings(),this._canManageDuty(),this._savingDuty,this._dutyError,this._hass.user?.id,openId,dutyValue,this._hass.locale,this._hass.config?.time_zone]);
     if (this._signature === signature) return;
     this._signature = signature;
     this._rememberFolds();
     const visible = rows.filter(row => row.emptied_by && row.status !== 'offen').slice(0,this._config.max_entries);
     this.shadowRoot.innerHTML=`<style>${UI_CSS}</style><ha-card>
     ${navigation({label:this._config.title,items:[{id:'overview',label:this._config.title}],active:this._settings?'settings':'overview',settings:this._canSettings(),help:false})}
-    <main>${this._settings?this._statistics(attributes.statistik,unavailable):row({title:'Als Nächstes',trailing:`<strong>${svEscape(dutyValue)}</strong>`})+
+    <main>${this._settings?this._dutySettings(dutyValue)+this._statistics(attributes.statistik,unavailable):row({title:'Als Nächstes',trailing:`<strong>${svEscape(dutyValue)}</strong>`})+
     (unavailable?notice('Verlaufssensor nicht verfügbar. Entität und Leseberechtigung prüfen: '+this._config.entity,{error:true}):openId?row({title:(current?.assigned_to||dutyValue)+' ist mit dem Ausräumen dran.',description:(current?'Fertig seit '+svDate(current.finished_at,this._hass)+(current.observed_after_restart?' ≈':'')+' · ':'')+'Nach dem Ausräumen den NFC-Tag scannen.'}):notice('Aktuell kein Ausräumen offen.'))+this._history(visible,unavailable)}
     </main></ha-card>`;
   }
