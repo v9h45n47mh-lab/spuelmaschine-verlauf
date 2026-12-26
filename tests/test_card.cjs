@@ -37,7 +37,7 @@ assert.ok(card.shadowRoot.querySelector('.history'));
 assert.equal(card.shadowRoot.querySelector('[data-fold="2026-11"] .settings-fold').getAttribute('aria-expanded'),'true');
 assert.equal(card.shadowRoot.querySelector('.version-info'),null);
 card.shadowRoot.querySelector('.settings-button').click();
-assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.2 · UI 1.2.1');
+assert.equal(card.shadowRoot.querySelector('.version-info').textContent,'Oberfläche 0.5.3 · UI 1.2.1');
 h.user={id:'paul-account',name:'Paul',is_admin:false};card._familyAccess={view:true,statistics:['Vera','Manuel','Manuel Wagner','Different display name'].includes(h.user.name)};card.hass=h;
 assert.equal(card.shadowRoot.querySelector('.settings-button'),null);
 assert.equal(card.shadowRoot.querySelector('.statistics'),null);
@@ -70,3 +70,23 @@ parent.user={id:'manuel',name:'Manuel Wagner'};editor._familyAccess={view:true,m
 parent.callService=async()=>{throw Error('Keine Freigabe')};await editor._saveDuty();assert.match(editor.shadowRoot.querySelector("ha-card").textContent,/Keine Freigabe/);
 console.log('Duty UI checks passed: parent selector, save, role revocation, child denial and errors.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+// The two displayed calendar months are complete even with legacy max_entries.
+{
+ const monthly=new C();monthly.setConfig({max_entries:1,history_open:true});
+ const entries=[];
+ for(const [month,count] of [['2027-01',41],['2026-12',48],['2026-11',8]])for(let i=0;i<count;i++)entries.push({id:month+'-'+i,status:'erledigt',emptied_by:'Paul',emptied_at:month+'-10T12:00:00Z',history_month:month});
+ entries.push({id:'future',status:'erledigt',emptied_by:'Vera',emptied_at:'2027-02-01T12:00:00Z',history_month:'2027-02'});
+ entries.push({id:'open-old',status:'offen',assigned_to:'Paul',finished_at:'2026-10-10T12:00:00Z'});
+ const attributes={eintraege:entries,offener_spuelgang:'open-old',anzeige_monate:['2027-01','2026-12']};
+ monthly._familyAccess={view:true};monthly.hass={...h,user:{id:'paul',name:'Paul'},states:{'sensor.spulmaschine_verlauf':{state:'99',attributes},'input_select.spuelmaschine_dienst':{state:'Paul'}}};
+ assert.equal(monthly.shadowRoot.querySelectorAll('.history-row').length,89);
+ assert.equal(monthly.shadowRoot.querySelectorAll('.month').length,2);
+ assert.ok(monthly.shadowRoot.querySelector('[data-cycle="2026-12-47"]'));
+ assert.equal(monthly.shadowRoot.querySelector('[data-cycle="2026-11-0"]'),null);
+ assert.match(monthly.shadowRoot.textContent||monthly.shadowRoot.querySelector('ha-card').textContent,/Paul ist mit dem Ausräumen dran/);
+ monthly.shadowRoot.querySelector('[data-fold="2027-01"] .settings-fold').click();
+ attributes.anzeige_monate=['2027-02','2027-01'];monthly.hass=monthly._hass;
+ assert.equal(monthly.shadowRoot.querySelectorAll('.history-row').length,42);
+ assert.equal(monthly.shadowRoot.querySelector('[data-fold="2027-01"] .settings-fold').getAttribute('aria-expanded'),'true');
+ console.log('Complete two-month history and month rollover passed without a count limit.');
+}

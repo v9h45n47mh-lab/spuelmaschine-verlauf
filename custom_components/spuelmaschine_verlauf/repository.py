@@ -107,11 +107,32 @@ class Repository:
                        (stamp, person, stamp, cycle_id))
             return dict(db.execute('SELECT * FROM cycles WHERE id=?', (cycle_id,)).fetchone()), True
 
-    def report(self, limit=30, offset=0, time_zone="UTC"):
+    def dashboard_report(self, time_zone="UTC", now=None):
+        """Complete current/previous local months plus any still-open cycle."""
+        now = now or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        local = now.astimezone(ZoneInfo(time_zone))
+        year, month = divmod(local.year * 12 + local.month - 2, 12)
+        months = [local.strftime('%Y-%m'), f'{year:04d}-{month + 1:02d}']
+        result = self.report(None, 0, time_zone, months=months)
+        result['history_months'] = months
+        return result
+
+    def report(self, limit=30, offset=0, time_zone="UTC", *, months=None):
         with self.connect() as db:
-            rows = [dict(row) for row in db.execute(
-                'SELECT * FROM cycles ORDER BY finished_at DESC, rowid DESC LIMIT ? OFFSET ?', (limit, offset))]
+            if months is None:
+                rows = [dict(row) for row in db.execute(
+                    'SELECT * FROM cycles ORDER BY finished_at DESC, rowid DESC LIMIT ? OFFSET ?', (limit, offset))]
+            else:
+                zone = ZoneInfo(time_zone)
+                db.create_function('month_key', 1, lambda value: self._month_key(value, zone))
+                rows = [dict(row) for row in db.execute("""SELECT * FROM cycles
+                    WHERE status='offen' OR month_key(COALESCE(emptied_at, finished_at)) IN (?, ?)
+                    ORDER BY julianday(COALESCE(emptied_at, finished_at)) DESC, rowid DESC""", months)]
             for row in rows:
+                if months is not None:
+                    row['history_month'] = self._month_key(row['emptied_at'] or row['finished_at'], zone)
                 row['observed_after_restart'] = bool(row['observed_after_restart'])
                 row['waiting_minutes'] = None
                 if row['emptied_at']:
@@ -125,14 +146,16 @@ class Repository:
             }
 
     @staticmethod
+    def _month_key(value, zone):
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.astimezone(zone).strftime('%Y-%m')
+
+    @staticmethod
     def _statistics(db, time_zone):
         zone = ZoneInfo(time_zone)
-        def month_key(value):
-            stamp = datetime.fromisoformat(value)
-            if stamp.tzinfo is None:
-                stamp = stamp.replace(tzinfo=timezone.utc)
-            return stamp.astimezone(zone).strftime('%Y-%m')
-        db.create_function('month_key', 1, month_key)
+        db.create_function('month_key', 1, lambda value: Repository._month_key(value, zone))
         months = {}
         for row in db.execute("""SELECT
                 month_key(COALESCE(emptied_at, finished_at)) AS month,

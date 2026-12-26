@@ -1,4 +1,4 @@
-"""Compact latest history for a standard Markdown dashboard card."""
+"""Complete current and previous month history for dashboard cards and NFC."""
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import DOMAIN, SIGNAL
@@ -25,7 +25,9 @@ class HistorySensor(SensorEntity):
     def extra_state_attributes(self):
         report = self.manager.snapshot
         return {'offener_spuelgang': report['open_id'], 'eintraege': report['entries'],
-                'statistik': report.get('statistics', []), 'anzeige_limit': 30, 'speicherung': 'SQLite, unabhängig vom Recorder'}
+                'statistik': report.get('statistics', []), 'anzeige_limit': None,
+                'anzeige_monate': report.get('history_months', []),
+                'speicherung': 'SQLite, unabhängig vom Recorder'}
 
     async def async_added_to_hass(self):
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL, self.async_write_ha_state))

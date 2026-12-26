@@ -3,4 +3,3 @@ entity: sensor.spulmaschine_verlauf
 duty_entity: input_select.spuelmaschine_dienst
 title: Spülmaschine
 history_open: false
-max_entries: 30

@@ -1,7 +1,9 @@
 """Persistent dishwasher history, with parent-controlled duty assignment."""
 import asyncio
 import logging
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 import voluptuous as vol
@@ -10,7 +12,7 @@ from homeassistant.core import CoreState, SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from .family_access import allows, register
 from .const import DOMAIN, SIGNAL
 from .repository import Repository, CHILDREN, PEOPLE
@@ -48,7 +50,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig(
         '/spuelmaschine-verlauf',
         str(Path(__file__).parent / 'frontend'), False)])
-    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.2')
+    frontend.add_extra_js_url(hass, '/spuelmaschine-verlauf/card.js?v=0.5.3')
     async def service(call):
         manager = hass.data.get(DOMAIN)
         if manager is None:
@@ -93,6 +95,7 @@ async def async_setup_entry(hass, entry):
     await manager.refresh()
     hass.data[DOMAIN] = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(async_track_time_interval(hass, manager.tick, timedelta(minutes=1)))
 
     @callback
     def changed(event):
@@ -137,8 +140,16 @@ class Manager:
         return value
 
     async def refresh(self):
-        self.snapshot = await self.hass.async_add_executor_job(self.repo.report, 30, 0, self.hass.config.time_zone)
+        self.snapshot = await self.hass.async_add_executor_job(self.repo.dashboard_report, self.hass.config.time_zone)
         async_dispatcher_send(self.hass, SIGNAL)
+
+    def history_month(self):
+        return datetime.now(ZoneInfo(self.hass.config.time_zone)).strftime('%Y-%m')
+
+    async def tick(self, _now=None):
+        async with self.lock:
+            if self.snapshot.get('history_months', [])[:1] != [self.history_month()]:
+                await self.refresh()
 
     async def observe(self, state):
         async with self.lock:

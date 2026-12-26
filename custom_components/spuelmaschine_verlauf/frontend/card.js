@@ -12,8 +12,8 @@ function observeFamilyAccess(host, application, changed) {
 }
 function releaseFamilyAccess(host){host._familyAccessUnsub?.();host._familyAccessUnsub=null;host._familyAccessWatching=false;host._familyAccessEpoch=(host._familyAccessEpoch||0)+1;}
 
-/* Spülmaschine Verlauf 0.5.2 — local dashboard card. */
-const SV_VERSION = '0.5.2';
+/* Spülmaschine Verlauf 0.5.3 — local dashboard card. */
+const SV_VERSION = '0.5.3';
 const svEscape=escapeHtml;
 const svDate = (value, hass, date = true) => {
   if (!value) return '—';
@@ -48,9 +48,7 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
   connectedCallback(){this._bindUI();}
   disconnectedCallback(){releaseFamilyAccess(this);this._unbindUI?.();this._unbindUI=null;}
   setConfig(config) {
-    this._config = {entity:'sensor.spulmaschine_verlauf', duty_entity:'input_select.spuelmaschine_dienst', title:'Spülmaschine', history_open:false, max_entries:30, ...config};
-    if (!Number.isInteger(this._config.max_entries) || this._config.max_entries < 1 || this._config.max_entries > 30)
-      throw new Error('max_entries muss eine ganze Zahl zwischen 1 und 30 sein.');
+    this._config = {entity:'sensor.spulmaschine_verlauf', duty_entity:'input_select.spuelmaschine_dienst', title:'Spülmaschine', history_open:false, ...config};
     if (this._config.settings_users !== undefined && (!Array.isArray(this._config.settings_users) || this._config.settings_users.some(id=>typeof id !== 'string' || !id.trim())))
       throw new Error('settings_users muss eine Liste von Home-Assistant-Benutzer-IDs sein.');
     this._signature = ''; this._render();
@@ -87,7 +85,7 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
   }
   _rememberFolds(){this.shadowRoot.querySelectorAll('[data-fold]').forEach(el=>{const fold=el.querySelector('.settings-fold');if(fold)this._folds.set(el.dataset.fold,fold.getAttribute('aria-expanded')==='true');});}
   _history(visible,unavailable){
-    const groups=new Map();visible.forEach(entry=>{const month=svMonth(entry.emptied_at||entry.finished_at,this._hass);if(!groups.has(month))groups.set(month,[]);groups.get(month).push(entry);});
+    const groups=new Map();visible.forEach(entry=>{const month=entry.history_month||svMonth(entry.emptied_at||entry.finished_at,this._hass);if(!groups.has(month))groups.set(month,[]);groups.get(month).push(entry);});
     const months=[...groups.keys()].sort().reverse();
     const content=unavailable?notice('Der Verlauf kann derzeit nicht angezeigt werden.'):months.length?months.map(key=>`<div class="month fui-history-month" data-fold="${svEscape(key)}">${section({id:'month-'+key,title:svMonthTitle(key),expanded:this._folds.get(key)||false,trailing:counter(groups.get(key).length),content:groups.get(key).map(entry=>this._entry(entry)).join('')})}</div>`).join(''):notice('Noch kein Ausräumen gespeichert.');
     return `<div class="history" data-fold="history">${section({id:'history',title:'Verlauf',expanded:this._folds.get('history')??this._config.history_open,trailing:counter((unavailable?'—':visible.length)+' Einträge'),content})}</div>`;
@@ -99,7 +97,7 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
       total.assumed += Number(month.assumed) || 0;
       Object.keys(total.people).forEach(person=>{total.people[person] += Number(month.people?.[person]) || 0;});
     });
-    const content=unavailable?notice('Statistik nicht verfügbar.'):!Array.isArray(stats)?notice('Statistik noch nicht verfügbar. Integration aktualisieren und Home Assistant neu starten.'):`<p class="hint">Gesamter gespeicherter Zeitraum</p>${statisticsTable({label:'Gesamtstatistik',columns:[{label:'Benutzer'},{label:'Anzahl',align:'right'}],rows:Object.keys(total.people).map(person=>[person,total.people[person]]),totals:['Gesamt',total.count]})}${total.assumed?notice('Davon '+total.assumed+' automatisch Vera / Manuel zugeordnet, ohne Scan.'):''}${notice('Alle gespeicherten Ausräumvorgänge, auch ältere als die letzten 30 Spülgänge. Offene Spülgänge zählen nicht.')}`;
+    const content=unavailable?notice('Statistik nicht verfügbar.'):!Array.isArray(stats)?notice('Statistik noch nicht verfügbar. Integration aktualisieren und Home Assistant neu starten.'):`<p class="hint">Gesamter gespeicherter Zeitraum</p>${statisticsTable({label:'Gesamtstatistik',columns:[{label:'Benutzer'},{label:'Anzahl',align:'right'}],rows:Object.keys(total.people).map(person=>[person,total.people[person]]),totals:['Gesamt',total.count]})}${total.assumed?notice('Davon '+total.assumed+' automatisch Vera / Manuel zugeordnet, ohne Scan.'):''}${notice('Alle gespeicherten Ausräumvorgänge, auch außerhalb der beiden angezeigten Monate. Offene Spülgänge zählen nicht.')}`;
     return `<div class="statistics">${this._hass.user?.is_admin||this._familyAccess?.statistics?section({id:'statistics',title:'Statistik',content}):''}${versionInfo({frontend:SV_VERSION,ui:UI_VERSION})}</div>`;
   }
   _render() {
@@ -114,11 +112,12 @@ class SpuelmaschineVerlaufCard extends HTMLElement {
     const rows = Array.isArray(attributes.eintraege) ? attributes.eintraege : [];
     const openId = attributes.offener_spuelgang;
     const current = rows.find(row => row.id === openId);
-    const signature = JSON.stringify([this._config,unavailable,history?.state,rows,attributes.statistik,this._settings,this._canSettings(),this._canManageDuty(),this._savingDuty,this._dutyError,this._hass.user?.id,openId,dutyValue,this._hass.locale,this._hass.config?.time_zone]);
+    const signature = JSON.stringify([this._config,unavailable,history?.state,rows,attributes.statistik,attributes.anzeige_monate,this._settings,this._canSettings(),this._canManageDuty(),this._savingDuty,this._dutyError,this._hass.user?.id,openId,dutyValue,this._hass.locale,this._hass.config?.time_zone]);
     if (this._signature === signature) return;
     this._signature = signature;
     this._rememberFolds();
-    const visible = rows.filter(row => row.emptied_by && row.status !== 'offen').slice(0,this._config.max_entries);
+    const months = attributes.anzeige_monate;
+    const visible = rows.filter(row => row.emptied_by && row.status !== 'offen' && (!Array.isArray(months) || !months.length || months.includes(row.history_month||svMonth(row.emptied_at||row.finished_at,this._hass))));
     this.shadowRoot.innerHTML=`<style>${UI_CSS}</style><ha-card>
     ${navigation({label:this._config.title,items:[{id:'overview',label:this._config.title}],active:this._settings?'settings':'overview',settings:this._canSettings(),help:false})}
     <main>${this._settings?this._dutySettings(dutyValue)+this._statistics(attributes.statistik,unavailable):row({title:'Als Nächstes',trailing:`<strong>${svEscape(dutyValue)}</strong>`})+

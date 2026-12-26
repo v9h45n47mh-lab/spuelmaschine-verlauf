@@ -42,7 +42,6 @@ entity: sensor.spulmaschine_verlauf
 duty_entity: input_select.spuelmaschine_dienst
 title: Spülmaschine
 history_open: false
-max_entries: 30
 ```
 
 Bei umbenanntem Verlaufssensor `entity` anpassen. `history_open: true` klappt den Verlauf initial auf. Access Control benötigt Leserechte auf beide konfigurierten Entitäten; weitere Rechte oder API-Freigaben kommen durch diese Karte nicht hinzu. Das alte Markdown-YAML bleibt nutzbar, wird aber nicht automatisch umgebaut.
@@ -51,7 +50,7 @@ Frontend-Prüfung mit Node.js und `linkedom`: `node tests/test_card.cjs`. Die DO
 
 ## Darstellung ab 0.2.1
 
-Die Karte hat keine Versionszeile und keinen Status oben rechts. Der aufklappbare Verlauf zeigt ausschließlich Ausräumer und Ausräumzeit. Vera und Manuel erscheinen unter der gemeinsamen Bezeichnung **Vera & Manuel**. Automatisch zugeordnete Einträge ohne Ausräumzeit zeigen **Zeitpunkt unbekannt**. Offene Spülgänge stehen nur im Hauptbereich. Die vorhandene YAML-Konfiguration bleibt gültig. Die Begrenzung auf die letzten 30 Spülgänge des Verlaufssensors bleibt bestehen.
+Die Karte hat keine Versionszeile und keinen Status oben rechts. Der aufklappbare Verlauf zeigt ausschließlich Ausräumer und Ausräumzeit. Vera und Manuel erscheinen unter der gemeinsamen Bezeichnung **Vera & Manuel**. Automatisch zugeordnete Einträge ohne Ausräumzeit zeigen **Zeitpunkt unbekannt**. Offene Spülgänge stehen nur im Hauptbereich. Die vorhandene YAML-Konfiguration bleibt gültig. Ab 0.5.3 zeigt der Verlauf alle Ausräumvorgänge des laufenden Monats und des Vormonats.
 
 ## NFC ohne Rückfrage ab 0.2.2
 
@@ -73,7 +72,7 @@ Prüfung ab 0.2.2: 20 Tests (SQLite und NFC-Vorlagen mit PyYAML/Jinja2) sowie Fr
 
 ## Monatsverlauf und Statistik ab 0.3.0
 
-Der Verlauf ist nach Monat und Jahr gruppiert. Die Monatsgruppen sind einzeln aufklappbar; ihr Zustand bleibt bei Aktualisierungen und beim Wechsel zwischen Hauptseite und Einstellungen erhalten. Die Elternanzeige lautet überall **Vera / Manuel**. Bei bekanntem Ausräumzeitpunkt gilt dessen Monat, sonst der Monat des Programmendes. Der Hauptverlauf zeigt weiterhin die Einträge aus den letzten 30 Spülgängen (bzw. `max_entries`).
+Der Verlauf ist nach Monat und Jahr gruppiert. Die Monatsgruppen sind einzeln aufklappbar; ihr Zustand bleibt bei Aktualisierungen und beim Wechsel zwischen Hauptseite und Einstellungen erhalten. Die Elternanzeige lautet überall **Vera / Manuel**. Bei bekanntem Ausräumzeitpunkt gilt dessen Monat, sonst der Monat des Programmendes. Der Hauptverlauf zeigt ab 0.5.3 sämtliche Einträge des laufenden Monats und des Vormonats, ohne Anzahlbegrenzung.
 
 Das Zahnrad öffnet die Einstellungen mit Versionsnummer und Statistik. Je Monat werden Gesamtanzahl und Anzahl für Maximilian, Paul sowie Vera / Manuel angezeigt. Die Statistik zählt **alle** gespeicherten Ausräumvorgänge, unabhängig von der Begrenzung des Verlaufs. Offene Spülgänge zählen nicht. Automatische Elternzuordnungen ohne Scan werden mitgezählt und mit ihrer Anzahl ausdrücklich gekennzeichnet. Die Monatsstatistik wird in der HA-Zeitzone berechnet.
 
@@ -124,3 +123,12 @@ Vera und Manuel können unter Einstellungen → Ausräumdienst zwischen Maximili
 Die neue Aktion spuelmaschine_verlauf.set_duty prüft den angemeldeten Benutzer im Backend. Nur Vera/Manuel mit Verwaltungsrecht sind zugelassen; Kinder und andere Konten sind auch bei direktem Aufruf ausgeschlossen. Gemeinsame UI-Kit-Auswahl und Primärbutton, keine lokalen CSS-Regeln.
 
 Installation: In HACS aktualisieren, Home Assistant neu starten und App/Dashboard neu laden. Bei zentraler Rechteverwaltung in Family Access muss Vera/Manuel das bestehende Spülmaschinenrecht manage (Spülgänge manuell erfassen/Verwaltung) zugewiesen sein. Das Statistikrecht allein erlaubt keinen Dienstwechsel. Namen wie Manuel Wagner werden anhand des ersten Namensteils erkannt. Ohne Family Access ist die Funktion für Vera/Manuel freigegeben.
+
+
+## Vollständiger Monatsverlauf ab 0.5.3
+
+Der Verlauf zeigt sämtliche Ausräumvorgänge des laufenden Kalendermonats und des Vormonats. Die Begrenzung auf 30 Datensätze entfällt sowohl beim Verlaufssensor als auch in der Karte. Monatsgruppen bleiben aufklappbar und ihre Zähler berücksichtigen alle Einträge des jeweiligen Monats.
+
+Die Monatszuordnung richtet sich nach dem Ausräumzeitpunkt in der Home-Assistant-Zeitzone, bei automatisch angenommenem Ausräumen ohne bekannte Uhrzeit nach dem Programmende. Der Zeitraum wechselt zum Monatsanfang automatisch, auch ohne neuen Spülgang. Ältere offene Spülgänge bleiben für die NFC-Bestätigung verfügbar. Alle älteren Buchungen bleiben in SQLite gespeichert; die Gesamtstatistik umfasst weiterhin den gesamten Zeitraum. Der seitenweise Abruf über get_history bleibt erhalten.
+
+Installation: In HACS aktualisieren, Home Assistant neu starten und Dashboard/App neu laden. Keine neuen Helfer, Rechte oder NFC-Anpassungen erforderlich. Ein vorhandenes max_entries im Karten-YAML wird aus Kompatibilitätsgründen akzeptiert und nicht mehr als Kürzungsgrenze verwendet. Die neuen Sensorattribute anzeige_monate und anzeige_limit: null kennzeichnen den vollständigen Monatsverlauf.
